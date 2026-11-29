@@ -89,7 +89,7 @@ i.lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
 <div class="card"><h2>走势与流动性</h2>
 <div class="row" style="margin-bottom:6px"><button class="alt" data-ih="1">1h</button><button class="alt" data-ih="6">6h</button><button data-ih="0">全部</button><span class="grow"></span><span id="icSt" class="mut"></span></div>
 <canvas id="ic" style="width:100%;height:280px;display:block;touch-action:none;border-radius:12px;background:#121315;border:1px solid var(--line);box-shadow:inset 0 1px 3px rgba(0,0,0,.5)"></canvas>
-<div class="mut" style="margin-top:6px">金线是成交价（KNTQ/ICE），右侧柱子是池内流动性分布，黄色虚线是你的仓位，金色实线和浅色带是下方「建仓」填的区间。单指左右拖动看前后，双击复原。</div>
+<div class="mut" style="margin-top:6px">金线是成交价（KNTQ/ICE），右侧柱子是池内流动性分布，黄色虚线是你的仓位，金色实线和浅色带是下方「建仓」填的区间。拖金色线改上/下限；空白处单指拖动看前后，双指横向捏合缩放时间，双击复原。</div>
 </div>
 
 <div class="card"><h2>建仓</h2>
@@ -482,23 +482,34 @@ function icDraw(){const cv=$('ic');if(!cv||!cv.getContext)return;const dpr=windo
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);g.font='11px system-ui';
   const now=Date.now()/1000,P=S.pool?curP():null,pts=IC.pts.slice();if(P&&pts.length)pts.push([now,P]);
   if(!pts.length){g.fillStyle='#8b8a85';g.fillText(S.pool?'还没有成交':'池子还没开',12,22);return}
-  const span=IC.h?IC.h*3600:Math.max(600,now-pts[0][0]),x1=now-IC.off,x0=x1-span,LW=58,PW=W-LW-46;
+  const span=(IC.h?IC.h*3600:Math.max(600,now-pts[0][0]))*(IC.z||1),x1=now-IC.off,x0=x1-span,LW=58,PW=W-LW-46;
   const r=ticks(),rl=r?Math.pow(1.0001,r.tl):null,ru=r?Math.pow(1.0001,r.tu):null;
   const vis=pts.filter(p=>p[0]>=x0&&p[0]<=x1).map(p=>p[1]);const last=pts.filter(p=>p[0]<x0).pop();if(last)vis.push(last[1]);
   let lo=Math.min(...vis),hi=Math.max(...vis);[rl,ru].forEach(v=>{if(v){lo=Math.min(lo,v);hi=Math.max(hi,v)}});Object.values(S.pos).forEach(p=>{if(p.liquidity>0n){lo=Math.min(lo,Math.pow(1.0001,p.tickLower));hi=Math.max(hi,Math.pow(1.0001,p.tickUpper))}});
-  const pad=(hi-lo)*.08||lo*.02;lo-=pad;hi+=pad;const Y=v=>12+(H-34)*(1-(Math.log(v)-Math.log(lo))/(Math.log(hi)-Math.log(lo))),X=t=>8+(t-x0)/span*PW;
+  const pad=(hi-lo)*.08||lo*.02;lo-=pad;hi+=pad;const Y=v=>12+(H-34)*(1-(Math.log(v)-Math.log(lo))/(Math.log(hi)-Math.log(lo))),X=t=>8+(t-x0)/span*PW;IC.sc={lo,hi,H,rl,ru,Y};
   g.strokeStyle='rgba(255,255,255,.05)';g.fillStyle='#8b8a85';for(let k=0;k<=4;k++){const v=Math.exp(Math.log(lo)+(Math.log(hi)-Math.log(lo))*k/4),y=Y(v);g.beginPath();g.moveTo(8,y);g.lineTo(8+PW,y);g.stroke();g.fillText(v.toPrecision(4),W-LW+4,y+4)}
   for(let k=0;k<=3;k++){const t=x0+span*k/3;g.fillText(new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),Math.min(8+PW-30,X(t)),H-6)}
-  if(rl){g.fillStyle='rgba(201,178,138,.08)';g.fillRect(8,Y(ru),PW+46,Y(rl)-Y(ru));g.strokeStyle='#c9b28a';g.lineWidth=1.5;[rl,ru].forEach(v=>{g.beginPath();g.moveTo(8,Y(v));g.lineTo(8+PW+46,Y(v));g.stroke()})}
+  if(rl){g.fillStyle='rgba(201,178,138,.08)';g.fillRect(8,Y(ru),PW+46,Y(rl)-Y(ru));g.strokeStyle='#c9b28a';g.lineWidth=1.5;[rl,ru].forEach(v=>{g.beginPath();g.moveTo(8,Y(v));g.lineTo(8+PW+46,Y(v));g.stroke();g.fillStyle='#c9b28a';g.beginPath();g.arc(8+PW/2,Y(v),6,0,7);g.fill()})}
   g.setLineDash([4,4]);g.strokeStyle='#d4b06a';g.lineWidth=1;Object.values(S.pos).forEach(p=>{if(p.liquidity>0n)[p.tickLower,p.tickUpper].forEach(t=>{const y=Y(Math.pow(1.0001,t));g.beginPath();g.moveTo(8,y);g.lineTo(8+PW+46,y);g.stroke()})});g.setLineDash([]);
   const mx=Math.max(1,...IC.liq.map(x=>x[1]));IC.liq.forEach(([t,v])=>{const ya=Y(Math.pow(1.0001,t+60)),yb=Y(Math.pow(1.0001,t));if(yb<0||ya>H)return;const w=40*v/mx;g.fillStyle='rgba(201,178,138,.35)';g.fillRect(8+PW+44-w,ya,w,Math.max(1,yb-ya-0.5))});
   g.strokeStyle='#c9b28a';g.lineWidth=1.6;g.beginPath();let st=false;const seq=pts.filter(p=>p[0]<=x1);for(let k=0;k<seq.length;k++){const p=seq[k];if(p[0]<x0&&seq[k+1]&&seq[k+1][0]<x0)continue;const x=X(Math.max(p[0],x0));
    if(!st){g.moveTo(x,Y(p[1]));st=true}else{g.lineTo(x,Y(seq[k-1][1]));g.lineTo(x,Y(p[1]))}}if(st&&!IC.off)g.lineTo(X(now),Y(seq[seq.length-1][1]));g.stroke();
   if(P){const y=Y(P);g.setLineDash([2,3]);g.strokeStyle='rgba(230,227,220,.5)';g.beginPath();g.moveTo(8,y);g.lineTo(8+PW,y);g.stroke();g.setLineDash([]);g.fillStyle='#c9b28a';g.fillRect(W-LW,y-8,LW-2,16);g.fillStyle='#1a1712';g.fillText(P.toPrecision(4),W-LW+3,y+4)}}
 document.querySelectorAll('[data-ih]').forEach(b=>b.onclick=()=>{IC.h=Number(b.dataset.ih);IC.off=0;document.querySelectorAll('[data-ih]').forEach(x=>x.className=x===b?'':'alt');icDraw()});
-(()=>{const cv=$('ic');if(!cv||!cv.addEventListener)return;let st=null;cv.addEventListener('pointerdown',e=>{st={x:e.clientX,o:IC.off};cv.setPointerCapture&&cv.setPointerCapture(e.pointerId)});
- cv.addEventListener('pointermove',e=>{if(!st)return;const now=Date.now()/1000,first=IC.pts[0]?IC.pts[0][0]:now,span=IC.h?IC.h*3600:Math.max(600,now-first);IC.off=Math.max(0,st.o+(e.clientX-st.x)/(cv.clientWidth-104)*span);icDraw()});
- const up=()=>{st=null};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('dblclick',()=>{IC.off=0;icDraw()});window.addEventListener&&window.addEventListener('resize',icDraw)})();
+(()=>{const cv=$('ic');if(!cv||!cv.addEventListener)return;const pt={};let st=null,pz=null;
+ const yAt=e=>e.clientY-cv.getBoundingClientRect().top,inv=y=>{const s=IC.sc;return Math.exp(Math.log(s.lo)+(1-(y-12)/(s.H-34))*(Math.log(s.hi)-Math.log(s.lo)))};
+ const spanNow=()=>{const now=Date.now()/1000,first=IC.pts[0]?IC.pts[0][0]:now;return (IC.h?IC.h*3600:Math.max(600,now-first))*(IC.z||1)};
+ cv.addEventListener('pointerdown',e=>{pt[e.pointerId]=e;cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);const ids=Object.keys(pt);
+  if(ids.length===2){const [a,b]=ids.map(k=>pt[k]);pz={d:Math.abs(a.clientX-b.clientX)||1,z:IC.z||1};st=null;return}
+  const s=IC.sc,y=yAt(e);let line=null;if(s&&s.rl){const dl=Math.abs(y-s.Y(s.rl)),du=Math.abs(y-s.Y(s.ru));if(Math.min(dl,du)<22)line=dl<du?'bLo':'bHi'}
+  st={x:e.clientX,o:IC.off,line}});
+ cv.addEventListener('pointermove',e=>{if(!(e.pointerId in pt))return;pt[e.pointerId]=e;const ids=Object.keys(pt);
+  if(pz&&ids.length===2){const [a,b]=ids.map(k=>pt[k]);IC.z=Math.max(.05,Math.min(4,pz.z*pz.d/(Math.abs(a.clientX-b.clientX)||1)));icDraw();return}
+  if(!st)return;if(st.line){const v=inv(yAt(e)),o=st.line==='bLo'?Number($('bHi').value):Number($('bLo').value);if(!(v>0))return;
+   if(st.line==='bLo'&&v>=o*0.995)return;if(st.line==='bHi'&&v<=o*1.005)return;$(st.line).value=v.toPrecision(5);plan();icDraw();return}
+  IC.off=Math.max(0,st.o+(e.clientX-st.x)/(cv.clientWidth-104)*spanNow());icDraw()});
+ const up=e=>{delete pt[e.pointerId];if(Object.keys(pt).length<2)pz=null;if(!Object.keys(pt).length)st=null};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+ cv.addEventListener('dblclick',()=>{IC.off=0;IC.z=1;icDraw()});window.addEventListener&&window.addEventListener('resize',icDraw)})();
 ['bLo','bHi'].forEach(i=>$(i).oninput=()=>{plan();icDraw()});const man=()=>{const m=document.querySelector('input[name=amode][value=man]');if(m)m.checked=true};$('iA0').oninput=()=>{man();editing='a0';plan()};$('iA1').oninput=()=>{man();editing='a1';plan()};
 document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>setPct(Number(b.dataset.r)));
 $('bLast').onclick=()=>{const r=JSON.parse(localStorage.getItem('ice_range')||'null');if(!r)return log('还没有上次的区间');$('bLo').value=r[0];$('bHi').value=r[1];plan();icDraw()};
@@ -565,13 +576,13 @@ async function loadPos(){if(!S.pool||!S.ids.size){$('vPos').innerHTML='<p class=
   $('ptV').textContent=fx(tv+tf);$('ptP').textContent=fx(tv)+' KNTQ';$('ptF').textContent=fx(tf)+' KNTQ';
   $('ptN').textContent=`${nl} 个仓位，${nin} 个在区间内 · 含 ${Math.round(t0).toLocaleString()} ICE + ${t1.toFixed(1)} KNTQ · ≈ ${((tv+tf)*h).toFixed(3)} HYPE`;
   const pl=t=>Math.pow(1.0001,t).toPrecision(4);
-  $('vPos').innerHTML=out.sort((a,b)=>b.valK-a.valK).map(p=>{const lo=Math.pow(1.0001,p.tickLower),hi=Math.pow(1.0001,p.tickUpper),pc=Math.max(0,Math.min(100,(P-lo)/(hi-lo)*100));
+  $('vPos').innerHTML=out.filter(p=>!(p.liquidity===0n&&p.feeK<0.01)).sort((a,b)=>b.valK-a.valK).map(p=>{const lo=Math.pow(1.0001,p.tickLower),hi=Math.pow(1.0001,p.tickUpper),pc=Math.max(0,Math.min(100,(P-lo)/(hi-lo)*100));
   return `<div class="pcard"><div class="row"><b style="font-size:16px">#${p.tokenId}</b><span class="pill">ICE/KNTQ 0.3% 池</span><span class="pill ${p.inRange?'ok':'warn'}">${p.liquidity===0n?'已撤空':p.inRange?'区间内':'区间外，不赚手续费'}</span></div>
   ${p.liquidity===0n?'':`<div class="bar"><i></i><em style="left:${pc}%"></em></div><div class="barlbl"><span>${pl(p.tickLower)}</span><span>现价 ${P.toPrecision(4)}</span><span>${pl(p.tickUpper)}</span></div>`}
   <div class="pos"><div><b>本金（现值）</b>${fx(p.valK)} KNTQ<br><span class="mut">${f(p.amount0,0)} ICE + ${f(p.amount1,2)} KNTQ</span></div>
   <div><b>待领收益</b><span style="color:var(--acc)">${p.feeK.toFixed(3)} KNTQ</span><br><span class="mut">${f(p.fee0,1)} ICE + ${f(p.fee1,4)} KNTQ</span></div>
   <div><b>折合 HYPE</b>${((p.valK+p.feeK)*h).toFixed(3)}<br><span class="mut">按 0.3% KNTQ 池价</span></div></div>
-  ${p.liquidity>0n?`<div class="row"><button class="alt" onclick="collect('${p.tokenId}')">领取手续费</button><button class="red" onclick="removeAll('${p.tokenId}')">全部撤池</button></div>`:''}</div>`}).join('')||'<p class="mut">还没有仓位</p>'}
+  ${p.liquidity>0n?`<div class="row"><button class="alt" onclick="collect('${p.tokenId}')">领取手续费</button><button class="red" onclick="removeAll('${p.tokenId}')">全部撤池</button></div>`:''}</div>`}).join('')||'<p class="mut">没有在用的仓位（已撤空的不显示）</p>'}
 
 async function collect(id){const p=S.pos[id];const tx=LP.buildCollect({tokenId:BigInt(id),owner:S.acct,t0:ICE});
   if(await sendTx('领取手续费 #'+id,tx,`领取约 ${f(p.fee0,0)} ICE + ${f(p.fee1,4)} KNTQ 到你的钱包`)){await readBal();loadPos()}}
