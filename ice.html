@@ -14,6 +14,7 @@ input{background:#111;border:1px solid var(--ln);color:var(--tx);border-radius:8
 </style></head><body>
 <h1>ICE/KNTQ 0.3% 自建池 <span class="mut" style="font-size:12px">Elysium · 无 hook · tick 间距 60</span></h1>
 
+<div class="card"><div class="row"><span class="mut">当前池子</span><select id="poolSel" style="background:#111;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:8px;font-size:14px"><option value="1">1% 池（0xc96b）</option><option value="03">0.3% 池（0xf9b8）</option><option value="avr">Nest WHYPE 0.3% 池（0xa3f2）</option><option value="ice" selected>ICE/KNTQ 0.3% 池（自建）</option></select></div></div>
 <div class="card"><h2>钱包</h2>
 <div class="row"><button id="bConn">连接钱包</button><span id="vAcct" class="mut">未连接</span></div>
 <div class="g"><div><b>ICE 余额</b><span id="vI">-</span></div><div><b>KNTQ 余额</b><span id="vK">-</span></div></div>
@@ -446,5 +447,6 @@ async function removeAll(id){const p=S.pos[id];const min0=p.amount0*97n/100n,min
   const tx=LP.buildRemove({tokenId:BigInt(id),L:p.liquidity,min0,min1,owner:S.acct,burn:false,t0:ICE});
   if(await sendTx('全部撤出 #'+id,tx,`撤出约 ${f(p.amount0,0)} ICE + ${f(p.amount1,2)} KNTQ（含手续费，滑点保护 3%）`)){await readAll();await readBal();loadPos()}}
 
+$('poolSel').onchange=e=>{if(e.target.value!=='ice'){localStorage.setItem('lp_pool',JSON.stringify(e.target.value));location.href='./?pool='+e.target.value+'&v=53'}};
 readAll();setInterval(()=>{readAll();if(S.acct){readBal();loadPos()}},30000);
 </script></body></html>

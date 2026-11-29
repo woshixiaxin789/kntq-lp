@@ -68,7 +68,7 @@ i.lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
 
 <div class="card"><div class="row"><button id="bConn">连接钱包</button><span id="acct" class="mut grow">未连接</span>
 <span id="rpcSt" class="mut"></span></div>
-<div class="row" style="margin-top:8px"><b>当前池子</b><select id="poolSel"><option value="1">1% 池（0xc96b）</option><option value="03">0.3% 池（0xf9b8）</option><option value="avr">Nest WHYPE 0.3% 池（0xa3f2）</option></select><span class="mut grow">建仓、移仓、图表都按这个池子；仓位两个池子都显示</span></div>
+<div class="row" style="margin-top:8px"><b>当前池子</b><select id="poolSel"><option value="1">1% 池（0xc96b）</option><option value="03">0.3% 池（0xf9b8）</option><option value="avr">Nest WHYPE 0.3% 池（0xa3f2）</option><option value="ice">ICE/KNTQ 0.3% 池（自建）</option></select><span class="mut grow">建仓、移仓、图表都按这个池子；仓位两个池子都显示</span></div>
 <div class="kv" style="margin-top:8px">
 <div><b>HYPE 余额</b><span id="vH">-</span></div><div class="avrOnly" style="display:none"><b>WHYPE 余额</b><span id="vW">-</span></div><div><b>KNTQ 余额</b><span id="vK">-</span></div>
 <div><b>池价 (HYPE/KNTQ)</b><span id="vP"><i class="sk"></i></span></div><div><b>KNTQ 美元价</b><span id="vKU"><i class="sk"></i></span></div>
@@ -508,7 +508,7 @@ const hv=h=>h==null||isNaN(h)?'-':S.hypeUsd?usd(h*S.hypeUsd)+' <span class="mut"
 const usd=x=>x==null||isNaN(x)?'-':'$'+x.toLocaleString(undefined,{maximumFractionDigits:2});
 function log(m,cls=''){const t=new Date().toLocaleTimeString();const l=store.get('lp_log',[]);l.unshift(`${t} ${m}`);store.set('lp_log',l.slice(0,300));$('log').innerHTML=l.map(x=>`<div class="${cls}">${x}</div>`).join('');}
 log('页面加载，当前池子 '+C.POOL_NAME);$('hFee').textContent=C.POOL_NAME;if(C.ERC0){$('hHook').textContent='Nest AVR hook · 动态费';document.querySelectorAll('.avrOnly').forEach(x=>x.style.display='')}
-const S0=C.SYM0;const t0bal=(onlyW,gas)=>C.ERC0?(S.bal.whype+(onlyW?0n:(S.bal.hype>gas?S.bal.hype-gas:0n))):(S.bal.hype>gas?S.bal.hype-gas:0n);$('poolSel').value=C.POOL_K;$('poolSel').onchange=e=>{store.set('lp_pool',e.target.value);location.href=location.pathname+'?pool='+e.target.value};
+const S0=C.SYM0;const t0bal=(onlyW,gas)=>C.ERC0?(S.bal.whype+(onlyW?0n:(S.bal.hype>gas?S.bal.hype-gas:0n))):(S.bal.hype>gas?S.bal.hype-gas:0n);$('poolSel').value=C.POOL_K;$('poolSel').onchange=e=>{if(e.target.value==='ice'){location.href='ice.html?v=53';return}store.set('lp_pool',e.target.value);location.href=location.pathname+'?pool='+e.target.value};
 let P=LP.provider(0);
 const TO=(pr,ms)=>Promise.race([pr,new Promise((_,j)=>setTimeout(()=>j(new Error('超时')),ms))]);
 let PS=null;const prov=()=>PS||(PS=C.rpcs.map((_,i)=>LP.provider(i)));const P0=prov()[0];
