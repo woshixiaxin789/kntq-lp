@@ -430,10 +430,10 @@ async function readAll(){
 const curP=()=>(S.pool||S.launch).kntqPerHype; const curSqrt=()=>(S.pool||S.launch).sqrtP; const curTick=()=>(S.pool||S.launch).tick;
 
 async function readBal(){if(!S.acct)return;try{
-  const r=await rpc(p=>{const i=new E.Contract(ICE,ERC20,p),k=new E.Contract(C.KNTQ,ERC20,p),p2=new E.Contract(C.PERMIT2,P2,p);
-    return Promise.all([i.balanceOf(S.acct),k.balanceOf(S.acct),i.allowance(S.acct,C.PERMIT2),k.allowance(S.acct,C.PERMIT2),p2.allowance(S.acct,ICE,C.POSM),p2.allowance(S.acct,C.KNTQ,C.POSM)])});
-  S.bal={ice:r[0],kntq:r[1],iP2:r[2],kP2:r[3],iPos:r[4],kPos:r[5]};$('vI').textContent=f(r[0],0);$('vK').textContent=f(r[1],2);plan();
-}catch(e){log('读余额失败：'+(e.shortMessage||e.message))}}
+  const q=p=>{const i=new E.Contract(ICE,ERC20,p),k=new E.Contract(C.KNTQ,ERC20,p),p2=new E.Contract(C.PERMIT2,P2,p);
+    return Promise.all([i.balanceOf(S.acct),k.balanceOf(S.acct),i.allowance(S.acct,C.PERMIT2),k.allowance(S.acct,C.PERMIT2),p2.allowance(S.acct,ICE,C.POSM),p2.allowance(S.acct,C.KNTQ,C.POSM)])};let r;try{r=await rpc(q)}catch(e1){if(S.signer&&S.signer.provider)r=await q(S.signer.provider);else throw e1}
+  readBal._f=0;S.bal={ice:r[0],kntq:r[1],iP2:r[2],kP2:r[3],iPos:r[4],kPos:r[5]};$('vI').textContent=f(r[0],0);$('vK').textContent=f(r[1],2);plan();
+}catch(e){readBal._f=(readBal._f||0)+1;if(readBal._f<=3){setTimeout(readBal,2000*readBal._f);if(readBal._f===1)log('读余额失败，正在重读…')}else log('读余额失败：'+(e.shortMessage||e.message));plan()}}
 
 function ticks(){const lo=Number($('bLo').value),hi=Number($('bHi').value);if(!(lo>0&&hi>lo))return null;const lg=Math.log(1.0001);
   const tl=Math.floor(Math.log(lo)/lg/60)*60,tu=Math.ceil(Math.log(hi)/lg/60)*60;return{tl:Math.max(tl,-887220),tu:Math.min(tu,887220)}}
@@ -445,7 +445,9 @@ function simIce(sp,sa,sb,L,r){const P=curP(),Pa=Math.pow(1.0001,r.tl),Pb=Math.po
   const val=p=>{const s=BigInt(Math.floor(Math.sqrt(p)*2**48))*(2n**48n);const u=LP.amountsForLiquidity(s,sa,sb,L);return n(u.a0)*p+n(u.a1)};
   const v0=val(P);const row=(k,p)=>`${k} ${p.toPrecision(4)} → ${val(p).toFixed(1)} KNTQ（${((val(p)/v0-1)*100).toFixed(1)}%）`;
   return `\n\n— 区间模拟（ICE 按 KNTQ 计价，不含手续费）—\n现在 ≈ ${v0.toFixed(1)} KNTQ\n`+[['跌 10%',P*.9],['跌 5%',P*.95],['到下沿',Pa],['到上沿',Pb],['涨 5%',P*1.05],['涨 10%',P*1.1]].sort((a,b)=>a[1]-b[1]).map(x=>row(x[0],x[1])).join('\n')+'\n出了下沿全是 ICE，出了上沿全是 KNTQ，都不再赚手续费。'}
-function plan(){const r=ticks();const el=$('vPlan');$('bMint').disabled=true;if(!r||!(S.pool||S.launch)){el.textContent='';return null}
+function plan(){const r=ticks();const el=$('vPlan');$('bMint').disabled=true;if(!(S.pool||S.launch)){el.textContent='';return null}
+  if(!r){const lo=Number($('bLo').value),hi=Number($('bHi').value);el.textContent=(lo>0&&hi>0&&hi<=lo)?'上沿要比下沿高，检查一下数字（小数点后几个 0）':'';return null}
+  if(amode()==='bal'&&!S.bal){el.textContent=S.acct?'钱包余额还没读到，正在重读…':'先连接钱包';if(S.acct&&!readBal._f)readBal();return null}
   const sp=curSqrt(),sa=LP.sqrtAt(r.tl),sb=LP.sqrtAt(r.tu);
   const a0=toW($('iA0').value),a1=toW($('iA1').value);let L=null;const slip=BigInt(Math.round(Math.max(0,Number($('iSlip').value)||1)*100));
   if(amode()==='bal'){if(S.bal){const pc=BigInt(Number($('iPct').value)||100);const b0=S.bal.ice*pc*10000n/100n/(10000n+slip),b1=S.bal.kntq*pc*10000n/100n/(10000n+slip);
