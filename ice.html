@@ -93,12 +93,18 @@ i.lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
 </div>
 
 <div class="card"><h2>建仓</h2>
-<div class="row"><span class="mut">现价下方</span><input id="iLo" type="number" step="any" value="10" style="width:70px"><span class="mut">% 到上方</span><input id="iHi" type="number" step="any" value="10" style="width:70px"><span class="mut">%</span></div>
-<div class="row" style="margin-top:8px"><span class="mut" style="width:42px">ICE</span><input id="iA0" type="number" step="any" placeholder="数量" class="grow"><button class="alt" id="bMax0">全部</button></div>
-<div class="row" style="margin-top:8px"><span class="mut" style="width:42px">KNTQ</span><input id="iA1" type="number" step="any" placeholder="数量" class="grow"><button class="alt" id="bMax1">全部</button></div>
-<div id="vPlan" class="vd"></div>
-<div class="row" style="margin-top:10px"><button id="bMint" disabled>建仓</button></div>
-</div>
+<div class="row">ICE 价格区间 下 <input id="bLo" type="number" step="any" style="width:95px"> 上 <input id="bHi" type="number" step="any" style="width:95px"> KNTQ</div>
+<div class="row" style="margin-top:6px"><span class="mut">快捷：</span><button class="alt" data-r="5">现价±5%</button><button class="alt" data-r="10">±10%</button><button class="alt" data-r="20">±20%</button><button class="alt" id="bLast">沿用上次</button></div>
+<div class="row" style="margin-top:8px"><label><input type="radio" name="amode" value="bal" checked style="width:auto"> 用钱包余额</label> <b id="pctV" style="font-size:16px;min-width:48px">100%</b><span class="mut grow">按区间比例，哪个币先用完就以哪个为准</span></div>
+<div class="row" style="margin-top:8px"><input id="iPct" type="range" min="1" max="100" step="1" value="100" class="grow" style="width:auto;padding:0"></div>
+<div class="row" style="margin-top:6px"><button class="alt" data-p="25">25%</button><button class="alt" data-p="50">50%</button><button class="alt" data-p="75">75%</button><button class="alt" data-p="100">最大</button></div>
+<div class="row" style="margin-top:8px"><label><input type="radio" name="amode" value="man" style="width:auto"> 手动填数量</label><span class="mut">（填一个，另一个自动算）</span></div>
+<div class="row" style="margin-top:6px"><span class="mut" style="width:42px">ICE</span><input id="iA0" type="number" step="any" placeholder="数量" class="grow"></div>
+<div class="row" style="margin-top:6px"><span class="mut" style="width:42px">KNTQ</span><input id="iA1" type="number" step="any" placeholder="数量" class="grow"></div>
+<div class="row" style="margin-top:8px">滑点 <input id="iSlip" type="number" value="1" step="any" style="width:60px">%
+<button id="bCalc" class="alt">预估</button><button id="bMint" disabled>建仓</button></div>
+<div class="mut" style="margin-top:4px">点「建仓」时会重新读一次最新价格和余额再算数量，多出来的币留在钱包。</div>
+<div id="vPlan" class="mut" style="margin-top:6px"></div></div>
 
 <div class="card"><h2>日志</h2><div id="log"></div></div>
 <p class="mut">合约：PositionManager 0x1d1c…e518 · PoolManager 0xe2e1…23f1 · Permit2 0x0000…78BA3 · ICE 0x49c0…36dE · KNTQ 0xe45a…acf0<br>每笔交易都由你在钱包里签名，签名前先滑动确认。</p>
@@ -417,8 +423,9 @@ async function readAll(){
       $('vDiff').textContent=((pm/pL-1)*100).toFixed(2)+'%'}
     else{$('vSt').innerHTML='<span class="warn">还没开池</span>';$('vP').textContent='（将按发射台价 '+pL.toPrecision(5)+' 开池）';$('vL').textContent='0';$('vDiff').textContent='-'}
     const p=curP();$('vVal').textContent=(1e4*p).toFixed(1)+' KNTQ ≈ '+(1e4*p*S.hpk).toFixed(3)+' HYPE';
+    if(!$('bLo').value)setPct(10);
     plan();
-  }catch(e){log('读池子失败：'+(e.shortMessage||e.message))}
+  }catch(e){if(!readAll._r){readAll._r=1;setTimeout(()=>readAll().finally(()=>{readAll._r=0}),2000);return}log('读池子失败：'+(e.shortMessage||e.message))}
 }
 const curP=()=>(S.pool||S.launch).kntqPerHype; const curSqrt=()=>(S.pool||S.launch).sqrtP; const curTick=()=>(S.pool||S.launch).tick;
 
@@ -428,24 +435,33 @@ async function readBal(){if(!S.acct)return;try{
   S.bal={ice:r[0],kntq:r[1],iP2:r[2],kP2:r[3],iPos:r[4],kPos:r[5]};$('vI').textContent=f(r[0],0);$('vK').textContent=f(r[1],2);plan();
 }catch(e){log('读余额失败：'+(e.shortMessage||e.message))}}
 
-function ticks(){const lo=Number($('iLo').value),hi=Number($('iHi').value);if(!(lo>0&&lo<100&&hi>0))return null;
-  const t=curTick(),lg=Math.log(1.0001);const tl=Math.floor((t+Math.log(1-lo/100)/lg)/60)*60,tu=Math.ceil((t+Math.log(1+hi/100)/lg)/60)*60;
-  return{tl:Math.max(tl,-887220),tu:Math.min(tu,887220)}}
+function ticks(){const lo=Number($('bLo').value),hi=Number($('bHi').value);if(!(lo>0&&hi>lo))return null;const lg=Math.log(1.0001);
+  const tl=Math.floor(Math.log(lo)/lg/60)*60,tu=Math.ceil(Math.log(hi)/lg/60)*60;return{tl:Math.max(tl,-887220),tu:Math.min(tu,887220)}}
+function setPct(r){if(!(S.pool||S.launch))return;const p=curP();$('bLo').value=(p*(1-r/100)).toPrecision(5);$('bHi').value=(p*(1+r/100)).toPrecision(5);plan();icDraw()}
+const amode=()=>{const x=document.querySelector&&document.querySelector('input[name=amode]:checked');return x?x.value:'bal'};
 const toW=v=>{try{return v?E.parseEther(String(v)):null}catch(e){return null}};
 let editing='a0';
+function simIce(sp,sa,sb,L,r){const P=curP(),Pa=Math.pow(1.0001,r.tl),Pb=Math.pow(1.0001,r.tu),n=x=>Number(E.formatEther(x));
+  const val=p=>{const s=BigInt(Math.floor(Math.sqrt(p)*2**48))*(2n**48n);const u=LP.amountsForLiquidity(s,sa,sb,L);return n(u.a0)*p+n(u.a1)};
+  const v0=val(P);const row=(k,p)=>`${k} ${p.toPrecision(4)} → ${val(p).toFixed(1)} KNTQ（${((val(p)/v0-1)*100).toFixed(1)}%）`;
+  return `\n\n— 区间模拟（ICE 按 KNTQ 计价，不含手续费）—\n现在 ≈ ${v0.toFixed(1)} KNTQ\n`+[['跌 10%',P*.9],['跌 5%',P*.95],['到下沿',Pa],['到上沿',Pb],['涨 5%',P*1.05],['涨 10%',P*1.1]].sort((a,b)=>a[1]-b[1]).map(x=>row(x[0],x[1])).join('\n')+'\n出了下沿全是 ICE，出了上沿全是 KNTQ，都不再赚手续费。'}
 function plan(){const r=ticks();const el=$('vPlan');$('bMint').disabled=true;if(!r||!(S.pool||S.launch)){el.textContent='';return null}
   const sp=curSqrt(),sa=LP.sqrtAt(r.tl),sb=LP.sqrtAt(r.tu);
-  const a0=toW($('iA0').value),a1=toW($('iA1').value);let L=null;
-  if(editing==='a0'&&a0)L=LP.liquidityFor(sp,sa,sb,a0,null);else if(editing==='a1'&&a1)L=LP.liquidityFor(sp,sa,sb,null,a1);
+  const a0=toW($('iA0').value),a1=toW($('iA1').value);let L=null;const slip=BigInt(Math.round(Math.max(0,Number($('iSlip').value)||1)*100));
+  if(amode()==='bal'){if(S.bal){const pc=BigInt(Number($('iPct').value)||100);const b0=S.bal.ice*pc*10000n/100n/(10000n+slip),b1=S.bal.kntq*pc*10000n/100n/(10000n+slip);
+    L=LP.liquidityFor(sp,sa,sb,sp>=sb?null:b0,sp<=sa?null:b1)}}
+  else if(editing==='a0'&&a0)L=LP.liquidityFor(sp,sa,sb,a0,null);else if(editing==='a1'&&a1)L=LP.liquidityFor(sp,sa,sb,null,a1);
   const pr=t=>Math.pow(1.0001,t).toPrecision(5);
   let txt=`区间 ${pr(r.tl)} ~ ${pr(r.tu)} KNTQ/ICE（tick ${r.tl} ~ ${r.tu}）`;
   if(!L||L<=0n){el.innerHTML=txt;return null}
   const u=LP.amountsForLiquidity(sp,sa,sb,L);
-  if(editing==='a0')$('iA1').value=Number(E.formatEther(u.a1)).toFixed(4);else $('iA0').value=Number(E.formatEther(u.a0)).toFixed(2);
-  const max0=u.a0*101n/100n+1n,max1=u.a1*101n/100n+1n;
+  if(amode()==='bal'){$('iA0').value=Number(E.formatEther(u.a0)).toFixed(2);$('iA1').value=Number(E.formatEther(u.a1)).toFixed(4)}
+  else if(editing==='a0')$('iA1').value=Number(E.formatEther(u.a1)).toFixed(4);else $('iA0').value=Number(E.formatEther(u.a0)).toFixed(2);
+  const max0=u.a0*(10000n+slip)/10000n+1n,max1=u.a1*(10000n+slip)/10000n+1n;
   const vK=Number(E.formatEther(u.a1))+Number(E.formatEther(u.a0))*curP();
   txt+=`\n存入约 ${f(u.a0,0)} ICE + ${f(u.a1,2)} KNTQ，合计约 ${vK.toFixed(2)} KNTQ ≈ ${(vK*S.hpk).toFixed(3)} HYPE`;
   let ok=true;if(S.bal){if(max0>S.bal.ice&&u.a0>0n){txt+='\nICE 不够';ok=false}if(max1>S.bal.kntq&&u.a1>0n){txt+='\nKNTQ 不够';ok=false}}else{ok=false;txt+='\n先连接钱包'}
+  txt+=simIce(sp,sa,sb,L,r);
   if(!S.pool)txt+='\n这笔会先开池（初始价按发射台池 '+S.launch.kntqPerHype.toPrecision(5)+'）';
   el.innerHTML=txt.replace(/\n/g,'<br>');$('bMint').disabled=!ok;
   return{...r,L,max0:S.bal&&max0>S.bal.ice?S.bal.ice:max0,max1:S.bal&&max1>S.bal.kntq?S.bal.kntq:max1,a0:u.a0,a1:u.a1};
@@ -483,9 +499,13 @@ document.querySelectorAll('[data-ih]').forEach(b=>b.onclick=()=>{IC.h=Number(b.d
 (()=>{const cv=$('ic');if(!cv||!cv.addEventListener)return;let st=null;cv.addEventListener('pointerdown',e=>{st={x:e.clientX,o:IC.off};cv.setPointerCapture&&cv.setPointerCapture(e.pointerId)});
  cv.addEventListener('pointermove',e=>{if(!st)return;const now=Date.now()/1000,first=IC.pts[0]?IC.pts[0][0]:now,span=IC.h?IC.h*3600:Math.max(600,now-first);IC.off=Math.max(0,st.o+(e.clientX-st.x)/(cv.clientWidth-104)*span);icDraw()});
  const up=()=>{st=null};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('dblclick',()=>{IC.off=0;icDraw()});window.addEventListener&&window.addEventListener('resize',icDraw)})();
-['iLo','iHi'].forEach(i=>$(i).oninput=()=>{plan();icDraw()});$('iA0').oninput=()=>{editing='a0';plan()};$('iA1').oninput=()=>{editing='a1';plan()};
-$('bMax0').onclick=()=>{if(S.bal){$('iA0').value=E.formatEther(S.bal.ice*99n/100n);editing='a0';plan()}};
-$('bMax1').onclick=()=>{if(S.bal){$('iA1').value=E.formatEther(S.bal.kntq*99n/100n);editing='a1';plan()}};
+['bLo','bHi'].forEach(i=>$(i).oninput=()=>{plan();icDraw()});const man=()=>{const m=document.querySelector('input[name=amode][value=man]');if(m)m.checked=true};$('iA0').oninput=()=>{man();editing='a0';plan()};$('iA1').oninput=()=>{man();editing='a1';plan()};
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>setPct(Number(b.dataset.r)));
+$('bLast').onclick=()=>{const r=JSON.parse(localStorage.getItem('ice_range')||'null');if(!r)return log('还没有上次的区间');$('bLo').value=r[0];$('bHi').value=r[1];plan();icDraw()};
+const pctUI=()=>{$('pctV').textContent=$('iPct').value+'%'};$('iPct').oninput=()=>{pctUI();plan()};
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{$('iPct').value=b.dataset.p;pctUI();plan()});
+document.querySelectorAll('input[name=amode]').forEach(x=>x.onchange=plan);$('iSlip').oninput=plan;
+$('bCalc').onclick=()=>{readAll().then(readBal).then(plan)};
 
 async function conn(){if(!window.ethereum)return alert('没检测到钱包，请在钱包 App 的浏览器里打开');
   const bp=new E.BrowserProvider(window.ethereum);await bp.send('eth_requestAccounts',[]);
@@ -520,6 +540,7 @@ async function ensureApprove(token,nm,need){if(need<=0n)return true;await readBa
 $('bMint').onclick=async()=>{try{let pl=plan();if(!pl)return;
   if(!await ensureApprove(ICE,'ICE',pl.max0))return;if(!await ensureApprove(C.KNTQ,'KNTQ',pl.max1))return;
   await readAll();await readBal();pl=plan();if(!pl)return;
+  localStorage.setItem('ice_range',JSON.stringify([$('bLo').value,$('bHi').value]));
   const m=LP.buildMint({tl:pl.tl,tu:pl.tu,L:pl.L,max0:pl.max0,max1:pl.max1,owner:S.acct});
   let tx=m,title='建仓';
   if(!S.pool){const key=[ICE,C.KNTQ,3000,60,ZERO];const mlData=m.data;
