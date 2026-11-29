@@ -86,6 +86,12 @@ i.lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
 <div id="vPos"></div>
 </div>
 
+<div class="card"><h2>走势与流动性</h2>
+<div class="row" style="margin-bottom:6px"><button class="alt" data-ih="1">1h</button><button class="alt" data-ih="6">6h</button><button data-ih="0">全部</button><span class="grow"></span><span id="icSt" class="mut"></span></div>
+<canvas id="ic" style="width:100%;height:280px;display:block;touch-action:none;border-radius:12px;background:#121315;border:1px solid var(--line);box-shadow:inset 0 1px 3px rgba(0,0,0,.5)"></canvas>
+<div class="mut" style="margin-top:6px">金线是成交价（KNTQ/ICE），右侧柱子是池内流动性分布，黄色虚线是你的仓位，金色实线和浅色带是下方「建仓」填的区间。单指左右拖动看前后，双击复原。</div>
+</div>
+
 <div class="card"><h2>建仓</h2>
 <div class="row"><span class="mut">现价下方</span><input id="iLo" type="number" step="any" value="10" style="width:70px"><span class="mut">% 到上方</span><input id="iHi" type="number" step="any" value="10" style="width:70px"><span class="mut">%</span></div>
 <div class="row" style="margin-top:8px"><span class="mut" style="width:42px">ICE</span><input id="iA0" type="number" step="any" placeholder="数量" class="grow"><button class="alt" id="bMax0">全部</button></div>
@@ -444,7 +450,40 @@ function plan(){const r=ticks();const el=$('vPlan');$('bMint').disabled=true;if(
   el.innerHTML=txt.replace(/\n/g,'<br>');$('bMint').disabled=!ok;
   return{...r,L,max0:S.bal&&max0>S.bal.ice?S.bal.ice:max0,max1:S.bal&&max1>S.bal.kntq?S.bal.kntq:max1,a0:u.a0,a1:u.a1};
 }
-['iLo','iHi'].forEach(i=>$(i).oninput=plan);$('iA0').oninput=()=>{editing='a0';plan()};$('iA1').oninput=()=>{editing='a1';plan()};
+
+// v55 走势图：PoolManager 的 Swap/ModifyLiquidity 日志
+const IC={pts:[],liq:[],h:0,off:0,t0:0,init:null};
+const PMI=new E.Interface(['event ModifyLiquidity(bytes32 indexed id, address indexed sender, int24 tickLower, int24 tickUpper, int256 liquidityDelta, bytes32 salt)','event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)','event Initialize(bytes32 indexed id, address indexed currency0, address indexed currency1, uint24 fee, int24 tickSpacing, address hooks, uint160 sqrtPriceX96, int24 tick)']);
+async function loadChart(){try{const r=await rpc(async p=>{const head=await p.getBlockNumber();const [bh,bo]=await Promise.all([p.getBlock(head),p.getBlock(Math.max(1,head-20000))]);
+  const logs=await p.getLogs({address:C.PM,topics:[null,MY_ID],fromBlock:Math.max(1,head-400000),toBlock:head});return{head,bh,bo,logs}});
+  const rate=(r.bh.timestamp-r.bo.timestamp)/(r.bh.number-r.bo.number||1),ts=n=>r.bh.timestamp-(r.head-n)*rate;
+  const pts=[],mods={};for(const l of r.logs){let d;try{d=PMI.parseLog(l)}catch(e){continue}
+   if(d.name==='Swap'||d.name==='Initialize'){pts.push([ts(l.blockNumber),Math.pow(1.0001,Number(d.args.tick))]);if(d.name==='Initialize')IC.init=ts(l.blockNumber)}
+   else{const lo=Number(d.args.tickLower),hi=Number(d.args.tickUpper),dl=Number(d.args.liquidityDelta);for(let t=lo;t<hi;t+=60)mods[t]=(mods[t]||0)+dl}}
+  IC.pts=pts;IC.liq=Object.entries(mods).map(([t,v])=>[Number(t),v]).filter(x=>x[1]>1);
+  $('icSt').textContent=pts.length?`${Math.max(0,pts.length-1)} 笔成交`:'还没有成交';icDraw()}catch(e){$('icSt').textContent='走势读取失败，稍后自动重试'}}
+function icDraw(){const cv=$('ic');if(!cv||!cv.getContext)return;const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);g.font='11px system-ui';
+  const now=Date.now()/1000,P=S.pool?curP():null,pts=IC.pts.slice();if(P&&pts.length)pts.push([now,P]);
+  if(!pts.length){g.fillStyle='#8b8a85';g.fillText(S.pool?'还没有成交':'池子还没开',12,22);return}
+  const span=IC.h?IC.h*3600:Math.max(600,now-pts[0][0]),x1=now-IC.off,x0=x1-span,LW=58,PW=W-LW-46;
+  const r=ticks(),rl=r?Math.pow(1.0001,r.tl):null,ru=r?Math.pow(1.0001,r.tu):null;
+  const vis=pts.filter(p=>p[0]>=x0&&p[0]<=x1).map(p=>p[1]);const last=pts.filter(p=>p[0]<x0).pop();if(last)vis.push(last[1]);
+  let lo=Math.min(...vis),hi=Math.max(...vis);[rl,ru].forEach(v=>{if(v){lo=Math.min(lo,v);hi=Math.max(hi,v)}});Object.values(S.pos).forEach(p=>{if(p.liquidity>0n){lo=Math.min(lo,Math.pow(1.0001,p.tickLower));hi=Math.max(hi,Math.pow(1.0001,p.tickUpper))}});
+  const pad=(hi-lo)*.08||lo*.02;lo-=pad;hi+=pad;const Y=v=>12+(H-34)*(1-(Math.log(v)-Math.log(lo))/(Math.log(hi)-Math.log(lo))),X=t=>8+(t-x0)/span*PW;
+  g.strokeStyle='rgba(255,255,255,.05)';g.fillStyle='#8b8a85';for(let k=0;k<=4;k++){const v=Math.exp(Math.log(lo)+(Math.log(hi)-Math.log(lo))*k/4),y=Y(v);g.beginPath();g.moveTo(8,y);g.lineTo(8+PW,y);g.stroke();g.fillText(v.toPrecision(4),W-LW+4,y+4)}
+  for(let k=0;k<=3;k++){const t=x0+span*k/3;g.fillText(new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),Math.min(8+PW-30,X(t)),H-6)}
+  if(rl){g.fillStyle='rgba(201,178,138,.08)';g.fillRect(8,Y(ru),PW+46,Y(rl)-Y(ru));g.strokeStyle='#c9b28a';g.lineWidth=1.5;[rl,ru].forEach(v=>{g.beginPath();g.moveTo(8,Y(v));g.lineTo(8+PW+46,Y(v));g.stroke()})}
+  g.setLineDash([4,4]);g.strokeStyle='#d4b06a';g.lineWidth=1;Object.values(S.pos).forEach(p=>{if(p.liquidity>0n)[p.tickLower,p.tickUpper].forEach(t=>{const y=Y(Math.pow(1.0001,t));g.beginPath();g.moveTo(8,y);g.lineTo(8+PW+46,y);g.stroke()})});g.setLineDash([]);
+  const mx=Math.max(1,...IC.liq.map(x=>x[1]));IC.liq.forEach(([t,v])=>{const ya=Y(Math.pow(1.0001,t+60)),yb=Y(Math.pow(1.0001,t));if(yb<0||ya>H)return;const w=40*v/mx;g.fillStyle='rgba(201,178,138,.35)';g.fillRect(8+PW+44-w,ya,w,Math.max(1,yb-ya-0.5))});
+  g.strokeStyle='#c9b28a';g.lineWidth=1.6;g.beginPath();let st=false;const seq=pts.filter(p=>p[0]<=x1);for(let k=0;k<seq.length;k++){const p=seq[k];if(p[0]<x0&&seq[k+1]&&seq[k+1][0]<x0)continue;const x=X(Math.max(p[0],x0));
+   if(!st){g.moveTo(x,Y(p[1]));st=true}else{g.lineTo(x,Y(seq[k-1][1]));g.lineTo(x,Y(p[1]))}}if(st&&!IC.off)g.lineTo(X(now),Y(seq[seq.length-1][1]));g.stroke();
+  if(P){const y=Y(P);g.setLineDash([2,3]);g.strokeStyle='rgba(230,227,220,.5)';g.beginPath();g.moveTo(8,y);g.lineTo(8+PW,y);g.stroke();g.setLineDash([]);g.fillStyle='#c9b28a';g.fillRect(W-LW,y-8,LW-2,16);g.fillStyle='#1a1712';g.fillText(P.toPrecision(4),W-LW+3,y+4)}}
+document.querySelectorAll('[data-ih]').forEach(b=>b.onclick=()=>{IC.h=Number(b.dataset.ih);IC.off=0;document.querySelectorAll('[data-ih]').forEach(x=>x.className=x===b?'':'alt');icDraw()});
+(()=>{const cv=$('ic');if(!cv||!cv.addEventListener)return;let st=null;cv.addEventListener('pointerdown',e=>{st={x:e.clientX,o:IC.off};cv.setPointerCapture&&cv.setPointerCapture(e.pointerId)});
+ cv.addEventListener('pointermove',e=>{if(!st)return;const now=Date.now()/1000,first=IC.pts[0]?IC.pts[0][0]:now,span=IC.h?IC.h*3600:Math.max(600,now-first);IC.off=Math.max(0,st.o+(e.clientX-st.x)/(cv.clientWidth-104)*span);icDraw()});
+ const up=()=>{st=null};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('dblclick',()=>{IC.off=0;icDraw()});window.addEventListener&&window.addEventListener('resize',icDraw)})();
+['iLo','iHi'].forEach(i=>$(i).oninput=()=>{plan();icDraw()});$('iA0').oninput=()=>{editing='a0';plan()};$('iA1').oninput=()=>{editing='a1';plan()};
 $('bMax0').onclick=()=>{if(S.bal){$('iA0').value=E.formatEther(S.bal.ice*99n/100n);editing='a0';plan()}};
 $('bMax1').onclick=()=>{if(S.bal){$('iA1').value=E.formatEther(S.bal.kntq*99n/100n);editing='a1';plan()}};
 
@@ -520,5 +559,5 @@ async function removeAll(id){const p=S.pos[id];const min0=p.amount0*97n/100n,min
   if(await sendTx('全部撤出 #'+id,tx,`撤出约 ${f(p.amount0,0)} ICE + ${f(p.amount1,2)} KNTQ（含手续费，滑点保护 3%）`)){await readAll();await readBal();loadPos()}}
 
 $('poolSel').onchange=e=>{if(e.target.value!=='ice'){localStorage.setItem('lp_pool',JSON.stringify(e.target.value));location.href='./?pool='+e.target.value+'&v=53'}};
-readAll().then(loadPos);setInterval(()=>{readAll();if(S.acct){readBal();loadPos()}},30000);
+readAll().then(()=>{loadPos().then(icDraw);loadChart()});setInterval(()=>{readAll().then(loadChart);if(S.acct){readBal();loadPos()}},30000);
 </script></body></html>
