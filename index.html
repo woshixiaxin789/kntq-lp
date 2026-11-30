@@ -106,7 +106,7 @@ i.lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:
 <div id="calc" class="mut" style="margin-top:6px"></div></div>
 
 <div class="card"><h2>范围选取</h2>
-<div class="row" style="margin-bottom:6px"><span class="mut">拖动调整：</span><button data-cm="b">建仓区间</button><button class="alt" data-cm="m">移仓区间</button><span class="grow"></span><button class="alt" data-ch="1">1h</button><button data-ch="6">6h</button><button class="alt" data-ch="24">24h</button></div>
+<div class="row" style="margin-bottom:6px"><span class="mut">拖动调整：</span><button data-cm="b">建仓区间</button><button class="alt" data-cm="m">移仓区间</button><span class="grow"></span><button class="alt" data-ch="1">1h</button><button data-ch="6">6h</button><button class="alt" data-ch="24">24h</button><button class="alt" id="bRaw" title="显示被过滤的插针">插针</button></div>
 <div style="position:relative"><canvas id="rc" style="width:100%;height:300px;display:block;touch-action:none;border-radius:12px;background:#121315;border:1px solid var(--line);box-shadow:inset 0 1px 3px rgba(0,0,0,.5)"></canvas>
 <div style="position:absolute;right:8px;bottom:8px;display:flex;gap:6px"><button class="alt" id="czIn" style="padding:4px 10px">＋</button><button class="alt" id="czOut" style="padding:4px 10px">－</button><button class="alt" id="czFit" style="padding:4px 10px">适配</button></div></div>
 <div class="row mut" style="margin:4px 0 8px">拖金色线改上/下限；空白处单指拖动看前后、上下，双指捏合缩放（横着捏缩时间，竖着捏缩价格），双击复原。右侧柱子是池子流动性分布（细线是每一格，金线是流动性变化的边界），黄色虚线是你现有仓位。<span id="chSt"></span></div>
@@ -759,7 +759,7 @@ function chFix(mode){const [a,b]=chIn(),r=chRangeTicks(),c=chCur();
   let tl=Math.floor((c-w/2)/TS)*TS;if(tl>c)tl-=TS;let tu=tl+w;if(tu<=c){tl+=TS;tu+=TS}
   a.value=t2p(tu).toPrecision(5);b.value=t2p(tl).toPrecision(5)} // tHiP < tLoP
 // v35 插针：一笔把价格打出去 >1.5%、下一笔又回到原位附近（<0.6%），画线和适配时都忽略
-function chSpikes(pts){const sp=new Set();for(let i=0;i<pts.length-1;i++)if(pts[i+1][0]===pts[i][0])sp.add(i); // 同一区块只留最后一笔
+function chSpikes(pts,draw){if(draw&&CH.raw)return new Set();const sp=new Set();for(let i=0;i<pts.length-1;i++)if(pts[i+1][0]===pts[i][0])sp.add(i); // 同一区块只留最后一笔
  for(let i=1;i<pts.length-1;i++){if(sp.has(i))continue;let a=i-1;while(a>0&&sp.has(a))a--;const p=pts[a][1];if(Math.abs(pts[i][1]-p)<=150)continue;for(let k=i+1;k<pts.length&&k<=i+4;k++){if(Math.abs(pts[k][1]-p)<60){for(let j=i;j<k;j++)sp.add(j);i=k-1;break}}}return sp}
 function chView(){const cur=S.pool?S.pool.tick:52000;let mn=cur,mx=cur;
   if(CH.hist&&CH.hist.pts.length){const pts=CH.hist.pts,sp=chSpikes(pts);const ts=pts.filter((q,i)=>!sp.has(i)&&Math.abs(q[1]-cur)<=SANE).map(q=>q[1]).sort((a,b)=>a-b);
@@ -791,7 +791,7 @@ function chDraw(){const {w,h}=chSize();const v=chView();cx.clearRect(0,0,w,h);co
   // price line
   if(CH.hist&&CH.hist.pts.length){const pts=CH.hist.pts,b0=CH.hist.b0!=null?CH.hist.b0:CH.hist.head-Math.round(CH.hours*34800),b1=Math.max(CH.hist.head,pts[pts.length-1][0]);
     const fs=b1-b0;CH.xz=Math.min(Math.max(CH.xz,1),40);const vs=fs/CH.xz;CH.xo=Math.min(Math.max(CH.xo,0),fs-vs);const vb1=b1-CH.xo,vb0=vb1-vs;CH._xb=[b0,b1,LW];const X=b=>(b-vb0)/(vb1-vb0)*LW;cx.save();cx.beginPath();cx.rect(0,0,LW,h);cx.clip();cx.strokeStyle='#d8d5cd';cx.lineWidth=1.4;cx.beginPath();let lastY=null;
-    const sp=chSpikes(pts);pts.forEach((q,i)=>{if(sp.has(i))return;const x=X(q[0]),y=tY(q[1],v,h);if(i===0)cx.moveTo(x,y);else{cx.lineTo(x,lastY);cx.lineTo(x,y)}lastY=y});if(CH.xo<=0)cx.lineTo(LW,lastY);cx.stroke();cx.lineWidth=1;cx.restore();
+    const sp=chSpikes(pts,1);pts.forEach((q,i)=>{if(sp.has(i))return;const x=X(q[0]),y=tY(q[1],v,h);if(i===0)cx.moveTo(x,y);else{cx.lineTo(x,lastY);cx.lineTo(x,y)}lastY=y});if(CH.xo<=0)cx.lineTo(LW,lastY);cx.stroke();cx.lineWidth=1;cx.restore();
     chAxis(vb0,vb1,X,h)}
   else{cx.fillStyle='rgba(139,138,133,.9)';cx.textAlign='left';cx.fillText(CH.loading?'读取价格走势中…':'',8,h/2)}
   // current price
@@ -850,6 +850,9 @@ cv.addEventListener('wheel',e=>{e.preventDefault();chView();const f=e.deltaY>0?1
   if(e.shiftKey){CH.xz=Math.min(Math.max(CH.xz/f,1),40)}else{const {h}=chSize(),y=evY(e),tAt=CH.center-CH.span/2+y/h*CH.span;CH.span=Math.min(Math.max(CH.span*f,400),SANE*2);CH.center=tAt-(y/h-.5)*CH.span}chDraw()},{passive:false});
 ['bLo','bHi','mLo','mHi'].forEach(id=>$(id).addEventListener('input',()=>chDraw()));
 document.querySelectorAll('[data-cm]').forEach(b=>b.onclick=()=>{CH.mode=b.dataset.cm;chFix();document.querySelectorAll('[data-cm]').forEach(x=>x.className=x===b?'':'alt');CH.span=null;chDraw()});
+// v54 插针开关：只影响画线，适配范围仍按过滤后的价格
+try{CH.raw=!!store.get('lp_raw')}catch(e){CH.raw=false}
+{const rb=document.getElementById('bRaw');if(rb){const sy=()=>{rb.className=CH.raw?'':'alt';rb.textContent=CH.raw?'插针 开':'插针'};sy();rb.onclick=()=>{CH.raw=!CH.raw;try{store.set('lp_raw',CH.raw)}catch(e){}sy();chDraw()}}}
 document.querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{CH.hours=+b.dataset.ch;document.querySelectorAll('[data-ch]').forEach(x=>x.className=x===b?'':'alt');loadHist()});
 $('czIn').onclick=()=>{chView();CH.span=Math.max(400,CH.span/1.5);chDraw()};$('czOut').onclick=()=>{chView();CH.span*=1.5;chDraw()};
 $('czFit').onclick=()=>{CH.xz=1;CH.xo=0;chFix('force');CH.span=null;chDraw();chAfter()};
